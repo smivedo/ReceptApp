@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Mijn recepten</title>
+  <meta name="description" content="Recepten vastleggen, scannen en delen met familie. Alles blijft op je eigen apparaat.">
+  <meta name="theme-color" content="#b4472a">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="icon-192.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Recepten">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app" role="main"></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <input id="import-input" type="file" accept="application/json,.json" multiple hidden>
+  <noscript><p style="padding:24px">Deze app heeft JavaScript nodig.</p></noscript>
+  <script src="app.js"></script>
+</body>
+</html>
