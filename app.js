@@ -2,6 +2,9 @@
 (function () {
   'use strict';
 
+  // Versienummer: houd dit gelijk met VERSION in sw.js ('recepten-v' + nummer). Bij elke update beide ophogen.
+  var APP_VERSION = '6';
+
   // ---------- kleine hulpjes ----------
   function h(tag, props) {
     var el = document.createElement(tag);
@@ -293,32 +296,60 @@
     if (r.sourceUrl) out.push('', 'Bron: ' + r.sourceUrl);
     return out.join('\n');
   }
-  function saveBlobFile(blob, name) {
+  // Bestand bewaren. Uitkomst: 'saved' (zelf een plek gekozen), 'downloaded' (naar de downloadmap van de browser),
+  // 'shared' (via het deelmenu) of false (geannuleerd).
+  var isTouchDevice = (navigator.maxTouchPoints || 0) > 1;
+  function canPickFile() { return typeof window.showSaveFilePicker === 'function'; }
+  function triggerDownload(blob, name) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+    return 'downloaded';
+  }
+  // "Opslaan als": een venster waarin je zelf de map en naam kiest (alleen in Chrome en Edge op de computer).
+  function saveWithPicker(blob, name) {
+    return window.showSaveFilePicker({
+      suggestedName: name,
+      types: [{ description: 'Receptenbestand', accept: { 'application/json': ['.json'] } }]
+    }).then(function (handle) {
+      return handle.createWritable().then(function (w) { return w.write(blob).then(function () { return w.close(); }); });
+    }).then(function () { return 'saved'; }, function (e) {
+      if (e && e.name === 'AbortError') return false;
+      return triggerDownload(blob, name);
+    });
+  }
+  function shareWithMenu(blob, name) {
     var file;
     try { file = new File([blob], name, { type: 'application/json' }); } catch (e) { file = null; }
     if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
-      return navigator.share({ files: [file], title: 'Recepten' }).then(function () { return true; }, function (e) {
+      return navigator.share({ files: [file], title: 'Recepten' }).then(function () { return 'shared'; }, function (e) {
         if (e && e.name === 'AbortError') return false;
-        return download();
+        return triggerDownload(blob, name);
       });
     }
-    return Promise.resolve(download());
-    function download() {
-      var url = URL.createObjectURL(blob);
-      var a = document.createElement('a');
-      a.href = url; a.download = name;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
-      return true;
-    }
+    return Promise.resolve(triggerDownload(blob, name));
   }
-  function exportRecipes(recipes, name, isFullBackup) {
+  // how: 'share' = deelmenu (voor versturen), 'save' = opslaan op dit apparaat
+  function saveBlobFile(blob, name, how) {
+    if (how === 'save') return canPickFile() ? saveWithPicker(blob, name) : Promise.resolve(triggerDownload(blob, name));
+    return shareWithMenu(blob, name);
+  }
+  // Voor een back-up: kies zelf een plek als dat kan, anders het deelmenu op een telefoon, anders downloaden.
+  function backupHow() { return (canPickFile() || !isTouchDevice) ? 'save' : 'share'; }
+  function exportRecipes(recipes, name, isFullBackup, how) {
     var payload = { app: 'recepten', version: 1, exportedAt: new Date().toISOString(), recipes: recipes };
     var blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
-    return saveBlobFile(blob, name).then(function (done) {
-      if (done && isFullBackup) store('laatsteExport', new Date().toISOString());
-      return done;
+    return saveBlobFile(blob, name, how || 'share').then(function (result) {
+      if (result && isFullBackup) store('laatsteExport', new Date().toISOString());
+      return result;
     });
+  }
+  function savedMessage(result, what) {
+    if (result === 'saved') return what + ' opgeslagen.';
+    if (result === 'downloaded') return what + ' gedownload. Kijk in de downloadmap van je browser.';
+    return what + ' klaar.';
   }
   function fingerprint(r) {
     return (r.title + '|' + r.ingredients.join(';')).toLowerCase().replace(/\s+/g, ' ');
@@ -533,9 +564,15 @@
           h('summary', null, 'Delen en back-up'),
           h('p', { class: 'small muted' }, 'Je recepten staan alleen op dit apparaat. Met een bestand zet je ze op een ander apparaat of stuur je ze naar familie. Dat kan via AirDrop, mail of WhatsApp. Wie het bestand ontvangt, kiest in de app Importeren.'),
           h('div', { class: 'row', style: 'margin:8px 0 12px' },
-            h('button', { class: 'secondary', onclick: doBackup, disabled: !all.length }, 'Alles exporteren'),
+            h('button', { class: 'secondary', onclick: doBackup, disabled: !all.length }, canPickFile() ? 'Alles opslaan als…' : 'Alles exporteren'),
             h('button', { class: 'secondary', onclick: function () { $importInput.click(); } }, 'Importeren')),
+          h('p', { class: 'small muted' }, canPickFile()
+            ? 'Je kiest zelf in welke map het bestand wordt opgeslagen.'
+            : (isTouchDevice
+              ? 'Je kiest in het deelmenu waar het bestand heen gaat, bijvoorbeeld Bewaar in Bestanden.'
+              : 'Het bestand komt in de downloadmap van je browser. Wil je zelf een map kiezen, zet dan in de instellingen van je browser aan dat die bij elke download vraagt.')),
           h('p', { class: 'small muted' }, 'Tip: maak af en toe een back-up. Een browser kan opgeslagen gegevens opruimen als de opslagruimte vol raakt of als je de app lang niet opent.'))));
+      content.push(h('p', { class: 'small muted', id: 'app-version', style: 'text-align:center;margin-top:24px' }, 'Versie ' + APP_VERSION));
       content.push(h('button', { class: 'fab no-print', onclick: function () { go('#/add'); } }, '+ Nieuw recept'));
       return content;
     });
@@ -543,8 +580,8 @@
   function doBackup() {
     Store.all().then(function (all) {
       if (!all.length) return toast('Er zijn nog geen recepten om te exporteren.', true);
-      return exportRecipes(all, 'recepten-' + new Date().toISOString().slice(0, 10) + '.json', true).then(function (ok) {
-        if (ok) toast('Back-up klaar.');
+      return exportRecipes(all, 'recepten-' + new Date().toISOString().slice(0, 10) + '.json', true, backupHow()).then(function (result) {
+        if (result) toast(savedMessage(result, 'Back-up'));
         route();
       });
     });
@@ -586,8 +623,11 @@
           h('div', { class: 'row' },
             h('button', { onclick: function () { go('#/edit/' + encodeURIComponent(r.id)); } }, 'Bewerken'),
             h('button', { class: 'secondary', onclick: function () {
-              exportRecipes([r], 'recept-' + slug(r.title) + '.json', false).then(function (ok) { if (ok) toast('Recept klaar om te delen.'); });
-            } }, 'Delen met familie')),
+              exportRecipes([r], 'recept-' + slug(r.title) + '.json', false, 'share').then(function (result) { if (result) toast(result === 'downloaded' ? savedMessage(result, 'Receptbestand') : 'Recept klaar om te delen.'); });
+            } }, 'Delen met familie'),
+            h('button', { class: 'secondary', onclick: function () {
+              exportRecipes([r], 'recept-' + slug(r.title) + '.json', false, 'save').then(function (result) { if (result) toast(savedMessage(result, 'Receptbestand')); });
+            } }, canPickFile() ? 'Opslaan als…' : 'Opslaan als bestand')),
           h('div', { class: 'row' },
             h('button', { class: 'secondary', onclick: function () {
               var t = recipeToText(r);
