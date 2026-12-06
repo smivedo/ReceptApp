@@ -784,7 +784,7 @@
       photoInput,
       status,
       h('h2', null, 'Tekst plakken'),
-      h('p', { class: 'small muted' }, 'Kopieer de tekst van een website of uit een bericht en plak die hieronder. Op een iPhone kun je in dit veld ook op het camera-icoontje tikken (Tekst scannen). Kopjes zoals "Ingrediënten" en "Bereiding" helpen de app de tekst netjes te verdelen.'),
+      h('p', { class: 'small muted' }, 'Kopieer de tekst van een website of uit een bericht en plak die hieronder. Op een iPhone kun je tekst ook buiten de app kopiëren: open de Camera-app, richt op het papier, tik op het Live Tekst-icoontje dat verschijnt en kies Kopieer alles. Plak de tekst daarna hier. Kopjes zoals "Ingrediënten" en "Bereiding" helpen de app de tekst netjes te verdelen.'),
       aiHelper(),
       area,
       h('label', { for: 'src-url' }, 'Link naar de bron ', h('span', { class: 'hint' }, '(als het van een website komt)')),

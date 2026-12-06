@@ -1,5 +1,5 @@
 /* Service worker: zorgt dat de app ook zonder internet opent. */
-var VERSION = 'recepten-v3';
+var VERSION = 'recepten-v4';
 var SHELL = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', function (e) {
